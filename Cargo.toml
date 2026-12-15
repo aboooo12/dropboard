@@ -1,0 +1,30 @@
+[package]
+name = "dropboard"
+version = "1.0.0"
+edition = "2021"
+description = "Self-hosted drop board: drag files and text onto a shared canvas, download from any device."
+license = "MIT"
+repository = "https://github.com/aboooo12/dropboard"
+
+[[bin]]
+name = "dropboard"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["macros", "multipart"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+rand = "0.8"
+tower-http = { version = "0.6", features = ["set-header", "trace"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+# 体积优先；如更看重吞吐可改为 opt-level = 3
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

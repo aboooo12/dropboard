@@ -1,0 +1,31 @@
+services:
+  dropboard:
+    build: .
+    image: dropboard:latest
+    container_name: dropboard
+    restart: unless-stopped
+    # No host port is published: a reverse proxy reaches the container as
+    # dropboard:8080 over the Docker network, so plain HTTP on the LAN cannot
+    # bypass TLS.
+    #
+    # The container runs as UID 65534. Before the first start, run:
+    #   mkdir -p data && sudo chown -R 65534:65534 data
+    volumes:
+      - ./data:/data
+    environment:
+      - DATA_DIR=/data
+      - PORT=8080
+      # Max size per file (MB), shown in the UI toolbar
+      - MAX_UPLOAD_MB=100
+      # Max size per text item (KB)
+      - MAX_TEXT_KB=1024
+      # Log level; use info,tower_http=debug for access logs
+      - RUST_LOG=info
+    networks:
+      - homelab
+
+# External network shared with the reverse proxy. Create it once with:
+#   docker network create homelab
+networks:
+  homelab:
+    external: true

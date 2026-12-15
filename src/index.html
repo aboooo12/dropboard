@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<title>Dropboard</title>
+<style>
+  :root{
+    --bg:#0b0d12; --bg2:#11141c; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.075);
+    --line:rgba(255,255,255,.09); --text:#e7e9f0; --muted:#8b91a4; --accent:#6d5efc; --accent2:#22d3ee;
+    --danger:#ff5d6c; --ok:#3ddc97; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    overflow:hidden;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none}
+  input,textarea,select{font-family:inherit}
+  .btn{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13px;
+    transition:.15s;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{background:var(--panel2);border-color:rgba(255,255,255,.18)}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:#fff;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.1)}
+  .btn.danger{color:var(--danger);border-color:rgba(255,93,108,.35)}
+  .btn.danger:hover{background:rgba(255,93,108,.12)}
+  .btn.sm{padding:5px 9px;font-size:12px}
+
+  /* ---------- Top bar ---------- */
+  #topbar{position:fixed;inset:0 0 auto 0;z-index:40;display:flex;align-items:center;gap:10px;
+    padding:10px 14px;background:rgba(11,13,18,.72);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line)}
+  .brand{font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+  .dot{width:22px;height:22px;border-radius:6px;overflow:hidden;display:block}
+  .brandlogo{width:100%;height:100%;display:block}
+  .grow{flex:1}
+  .bname{font-size:14px;color:var(--muted);max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sep{width:1px;height:20px;background:var(--line)}
+  .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{padding:6px 10px;font-size:12.5px;color:var(--muted)}
+  .seg button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600}
+  .segbig{display:flex;gap:6px;flex-wrap:wrap;background:none;border:0}
+  .segbig button{padding:9px 14px;font-size:13.5px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text)}
+  .segbig button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:#fff;font-weight:600}
+  .keep{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+  .limit{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);
+    border-radius:20px;padding:4px 10px;white-space:nowrap}
+
+  /* ---------- Canvas ---------- */
+  #canvas{position:fixed;inset:0;overflow:hidden;touch-action:none;
+    background-color:var(--bg);
+    background-image:radial-gradient(rgba(255,255,255,.11) 1px,transparent 1px);
+    background-repeat:repeat}
+  #world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
+  #hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;text-align:center;
+    color:var(--muted);pointer-events:none;transition:.3s}
+  #hint h2{margin:0 0 8px;font-size:19px;color:var(--text);font-weight:600}
+  #hint p{margin:4px 0;font-size:13.5px}
+
+  /* ---------- Cards ---------- */
+  .card{position:absolute;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:0 8px 28px rgba(0,0,0,.42);cursor:grab;user-select:none;overflow:hidden;
+    transition:border-color .12s,box-shadow .12s;touch-action:none;-webkit-user-drag:none}
+  .card *{-webkit-user-drag:none;user-drag:none}
+  .card img{pointer-events:none}
+  .card:hover{border-color:rgba(255,255,255,.2)}
+  .card.sel{border-color:var(--accent2);box-shadow:0 0 0 2px rgba(34,211,238,.45),0 10px 34px rgba(0,0,0,.5)}
+  .card .thumb{width:100%;height:118px;object-fit:cover;display:block;background:rgba(255,255,255,.03)}
+  .card .ficon{width:100%;height:118px;display:flex;align-items:center;justify-content:center;
+    font-size:40px;background:rgba(255,255,255,.03)}
+  .card .cap{padding:8px 10px;font-size:12.5px;line-height:1.35}
+  .card .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+  .card .meta{color:var(--muted);font-size:11px;margin-top:3px;display:flex;justify-content:space-between;gap:6px}
+  .w170{width:170px}
+  .card.text{width:212px}
+  .card.text .tbody{padding:9px 11px;font-size:12px;line-height:1.5;color:#c9cfe0;
+    white-space:pre-wrap;word-break:break-word;max-height:190px;overflow:hidden;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .card.text .tname{padding:7px 11px 0;font-size:12px;font-weight:600;color:#dfe4f2;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .badge{position:absolute;top:7px;right:7px;background:rgba(11,13,18,.82);border:1px solid var(--line);
+    border-radius:20px;padding:2px 7px;font-size:10.5px;color:var(--muted)}
+  .badge.soon{color:var(--danger);border-color:rgba(255,93,108,.4)}
+
+  /* ---------- Selection action bar ---------- */
+  #actions{position:fixed;z-index:45;display:none;gap:6px;padding:6px;background:rgba(17,20,28,.92);
+    backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  #actions.show{display:flex}
+
+  /* ---------- Modals ---------- */
+  .modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    background:rgba(5,6,10,.6);backdrop-filter:blur(4px)}
+  .modal.show{display:flex}
+  .sheet{width:min(560px,92vw);background:var(--bg2);border:1px solid var(--line);border-radius:18px;
+    padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+  .sheet h3{margin:0 0 14px;font-size:16px}
+  .sheet input[type=text]{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:9px 11px;color:var(--text);font-size:13.5px;margin-bottom:10px}
+  .sheet textarea{width:100%;height:230px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:12px;color:var(--text);font-size:13.5px;line-height:1.5;resize:vertical;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .row{display:flex;gap:9px;justify-content:flex-end;margin-top:14px}
+  .lbl{font-size:12px;color:var(--muted);margin:0 0 6px}
+
+  /* ---------- Progress / notifications ---------- */
+  #uploads{position:fixed;right:14px;bottom:14px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:300px}
+  .up{background:rgba(17,20,28,.94);border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12.5px}
+  .up .bar{height:4px;background:rgba(255,255,255,.1);border-radius:3px;margin-top:7px;overflow:hidden}
+  .up .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);z-index:70;
+    background:rgba(17,20,28,.96);border:1px solid var(--line);border-radius:12px;padding:9px 15px;font-size:13px;
+    opacity:0;pointer-events:none;transition:.22s}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  #zoomctl{position:fixed;right:14px;bottom:14px;z-index:35;display:flex;flex-direction:column;gap:6px}
+  #zoomctl .btn{width:38px;height:38px;justify-content:center;padding:0;font-size:16px}
+  .card .ficon small{display:block;font-size:10.5px;color:var(--muted);margin-top:4px}
+  .card .ficon{flex-direction:column}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="brand"><span class="dot"><img src="/logo.svg" alt="" class="brandlogo"></span>Dropboard</div>
+  <div class="sep"></div>
+  <button class="btn" id="btnText" title="新建文本文档">📝 文本</button>
+  <button class="btn" id="btnUpload" title="选择文件上传">⬆ 上传</button>
+  <span class="limit" id="limitTag" title="单个文件大小上限">≤ 100 MB</span>
+  <div class="grow"></div>
+  <button class="btn sm" id="btnShare" title="复制链接">🔗 链接</button>
+  <button class="btn sm" id="btnReload" title="刷新">⟳</button>
+</div>
+
+<div id="canvas">
+  <div id="world"></div>
+  <div id="hint">
+    <h2>把文件拖到这里</h2>
+    <p>也可以点顶栏「上传」或「📝 文本」</p>
+    <p id="hintLimit">单个文件最大 100 MB · 拖上去会先问保留多久</p>
+  </div>
+</div>
+
+<div id="zoomctl">
+  <button class="btn" id="zIn" title="放大">+</button>
+  <button class="btn" id="zOut" title="缩小">−</button>
+  <button class="btn" id="zFit" title="复位">⤢</button>
+</div>
+
+<div id="actions"></div>
+<div id="uploads"></div>
+<div id="toast"></div>
+
+<!-- Text edit modal -->
+<div class="modal" id="mText">
+  <div class="sheet">
+    <h3 id="tTitle">新建文本文档</h3>
+    <p class="lbl">文件名</p>
+    <input type="text" id="tName" placeholder="备注.txt">
+    <p class="lbl">内容</p>
+    <textarea id="tBody" placeholder="在这里输入，点「保存」后写入白板"></textarea>
+    <div class="row">
+      <button class="btn" id="tCancel">取消</button>
+      <button class="btn primary" id="tSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Retention-time picker modal (chosen per file) -->
+<div class="modal" id="mKeep">
+  <div class="sheet" style="width:min(460px,92vw)">
+    <h3>保留多久？</h3>
+    <p class="lbl" id="kNames"></p>
+    <div class="seg segbig" id="kSeg">
+      <button data-d="1">1天</button>
+      <button data-d="3">3天</button>
+      <button data-d="7">7天</button>
+      <button data-d="30">30天</button>
+      <button data-d="0">永久</button>
+    </div>
+    <p class="lbl" style="margin-top:12px">自定义</p>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input type="number" id="kNum" min="1" placeholder="数量" style="flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--text);font-size:13.5px">
+      <select id="kUnit" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px;color:var(--text);font-size:13.5px">
+        <option value="h">小时</option><option value="d" selected>天</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn" id="kCancel">取消上传</button>
+      <button class="btn primary" id="kOk">确定</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+'use strict';
+/* =====================================================================
+ * Dropboard frontend (single file, zero dependencies)
+ *
+ * Notes:
+ *  - All API calls go through api(); non-2xx throws and shows a toast instead of "fake success"
+ *  - Polling sends If-None-Match; the server returns 304 when nothing changed, so the DOM isn't rebuilt
+ *  - Cards are updated incrementally by content signature, so images aren't reloaded every 5 seconds
+ *  - Polling pauses while the tab is in the background
+ *  - Cancelling at the "how long to keep" step when creating a text item returns to the editor with content intact
+ * ===================================================================== */
+
+const $ = s => document.querySelector(s);
+const BOARD = 'default';               // single board
+const POLL_MS = 5000;                  // poll interval for multi-device sync
+const THUMB_MAX_BYTES = 10 * 1024 * 1024; // images bigger than this load no thumbnail, just an icon
+const MULTI_DL_GAP_MS = 400;           // gap between files during batch download
+
+let MAX_MB = 100;                      // provided by /api/config
+let MAX_TEXT_KB = 1024;
+
+const state = {
+  items: new Map(),   // id -> item (server data)
+  els: new Map(),     // id -> {el, sig} (DOM cache)
+  sel: new Set(),     // selected ids
+  pan: {x: 0, y: 0},
+  scale: 1,
+  busy: false,        // drag / pan in progress: pause sync so cards aren't dragged back to stale coords
+  etag: null,
+};
+
+/* ==================== API ==================== */
+
+const itemUrl = id => `/api/items/${BOARD}/${id}`;
+
+/** Unified fetch wrapper: non-2xx throws an Error carrying the server's error message */
+async function api(method, url, body) {
+  const opt = {method, headers: {}};
+  if (body !== undefined) {
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  let r;
+  try { r = await fetch(url, opt); } catch (_) { throw new Error('网络错误'); }
+  const isJson = (r.headers.get('content-type') || '').includes('application/json');
+  const data = isJson ? await r.json().catch(() => null) : null;
+  if (!r.ok) throw new Error((data && data.error) || `HTTP ${r.status}`);
+  return data;
+}
+
+/** Run an action: toast on failure, optional toast on success; refresh once afterwards either way */
+async function run(fn, okMsg) {
+  try {
+    const r = await fn();
+    if (okMsg) toast(okMsg);
+    return r;
+  } catch (e) {
+    toast('操作失败：' + e.message);
+    return undefined;
+  } finally {
+    refresh();
+  }
+}
+
+/* ==================== Helpers ==================== */
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function fmtSize(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+const nowSec = () => Math.floor(Date.now() / 1000);
+function fmtLeft(exp) {
+  if (!exp) return '永久';
+  const s = exp - nowSec();
+  if (s <= 0) return '已过期';
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  if (d > 0) return d + '天' + (h > 0 ? h + 'h' : '');
+  if (h > 0) return h + '小时';
+  return Math.max(1, m) + '分钟';
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const anyModalOpen = () => !!document.querySelector('.modal.show');
+const utf8Len = s => new Blob([s]).size;
+
+function copy(text) {
+  const done = () => toast('已复制链接');
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(done).catch(fallback);
+  } else fallback();
+  function fallback() {
+    const i = document.createElement('input'); i.value = text; document.body.appendChild(i);
+    i.select(); document.execCommand('copy'); i.remove(); done();
+  }
+}
+
+function filesLabel(files) {
+  return files.length === 1
+    ? files[0].name
+    : files.slice(0, 3).map(f => f.name).join('、') + (files.length > 3 ? ` 等 ${files.length} 个文件` : '');
+}
+
+/** Files over the limit: rejected outright, never enter the upload queue */
+function overLimit(files) {
+  const bad = files.filter(f => f.size > MAX_MB * 1024 * 1024);
+  if (!bad.length) return false;
+  const names = bad.slice(0, 3).map(f => `${f.name}（${fmtSize(f.size)}）`).join('、');
+  toast(`超过 ${MAX_MB} MB 上限：${names}${bad.length > 3 ? ` 等 ${bad.length} 个` : ''}`);
+  return true;
+}
+function applyLimitTag() {
+  $('#limitTag').textContent = `≤ ${MAX_MB} MB`;
+  $('#hintLimit').textContent = `单个文件最大 ${MAX_MB} MB · 拖上去会先问保留多久`;
+}
+
+/* ==================== Retention-time modal ==================== */
+
+const keep = {d: 7, secs: null, onOk: null, onCancel: null};
+
+/**
+ * Ask for the retention time.
+ * @param {string} label        explanatory text
+ * @param {Function} onOk       callback on confirm (read the result with keepExpires())
+ * @param {Function} [onCancel] cancel callback
+ * @param {string} [cancelText] cancel button text
+ */
+function askKeep(label, onOk, onCancel, cancelText = '取消') {
+  $('#kNames').textContent = label;
+  $('#kCancel').textContent = cancelText;
+  keep.d = 7; keep.secs = null; keep.onOk = onOk; keep.onCancel = onCancel || null;
+  document.querySelectorAll('#kSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === '7'));
+  $('#kNum').value = '';
+  $('#mKeep').classList.add('show');
+}
+function keepExpires() {
+  const t = nowSec();
+  if (keep.secs != null) return t + keep.secs;
+  return keep.d === 0 ? 0 : t + keep.d * 86400;
+}
+function closeKeep(ok) {
+  $('#mKeep').classList.remove('show');
+  const cb = ok ? keep.onOk : keep.onCancel;
+  keep.onOk = keep.onCancel = null;
+  if (cb) cb();
+}
+
+/* ==================== Canvas view ==================== */
+
+function applyView() {
+  $('#world').style.transform = `translate(${state.pan.x}px,${state.pan.y}px) scale(${state.scale})`;
+  const cv = $('#canvas');
+  const s = 24 * state.scale;
+  cv.style.backgroundSize = `${s}px ${s}px`;
+  cv.style.backgroundPosition = `${state.pan.x}px ${state.pan.y}px`;
+}
+/** Screen coordinates -> canvas coordinates */
+function toBoard(cx, cy) {
+  const r = $('#canvas').getBoundingClientRect();
+  return {x: (cx - r.left - state.pan.x) / state.scale, y: (cy - r.top - state.pan.y) / state.scale};
+}
+const clampScale = s => Math.min(3, Math.max(0.25, s));
+
+function zoomAround(px, py, k) {
+  const bx = (px - state.pan.x) / state.scale, by = (py - state.pan.y) / state.scale;
+  state.scale = clampScale(state.scale * k);
+  state.pan.x = px - bx * state.scale;
+  state.pan.y = py - by * state.scale;
+  applyView(); updateActions();
+}
+
+/** Fit and center: centered when there are few cards, zoomed to fit when there are many (a single card is never enlarged) */
+function fitView() {
+  const r = $('#canvas').getBoundingClientRect();
+  if (!state.items.size) { state.scale = 1; state.pan = {x: 0, y: 0}; applyView(); updateActions(); return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const it of state.items.values()) {
+    const el = state.els.get(it.id)?.el;
+    const w = (el && el.offsetWidth) || (it.kind === 'text' ? 212 : 170);
+    const h = (el && el.offsetHeight) || (it.kind === 'text' ? 160 : 166);
+    minX = Math.min(minX, it.x); minY = Math.min(minY, it.y);
+    maxX = Math.max(maxX, it.x + w); maxY = Math.max(maxY, it.y + h);
+  }
+  const pad = 80;
+  const availW = Math.max(120, r.width - pad * 2), availH = Math.max(120, r.height - pad * 2);
+  state.scale = clampScale(Math.min(1, availW / Math.max(1, maxX - minX), availH / Math.max(1, maxY - minY)));
+  state.pan.x = r.width / 2 - (minX + maxX) / 2 * state.scale;
+  state.pan.y = r.height / 2 - (minY + maxY) / 2 * state.scale;
+  applyView(); updateActions();
+}
+
+/* ==================== Card rendering (incremental) ==================== */
+
+const isImg = m => (m || '').startsWith('image/');
+function iconFor(name) {
+  const e = (name.split('.').pop() || '').toLowerCase();
+  if (['zip', 'rar', '7z', 'tar', 'gz', 'xz', 'bz2'].includes(e)) return '🗜️';
+  if (e === 'pdf') return '📕';
+  if (['doc', 'docx'].includes(e)) return '📄';
+  if (['xls', 'xlsx', 'csv'].includes(e)) return '📊';
+  if (['ppt', 'pptx'].includes(e)) return '📽️';
+  if (['mp4', 'mkv', 'mov', 'avi', 'webm'].includes(e)) return '🎬';
+  if (['mp3', 'wav', 'flac', 'm4a', 'ogg'].includes(e)) return '🎵';
+  if (['apk', 'dmg', 'exe', 'msi', 'pkg', 'deb'].includes(e)) return '📦';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'heic'].includes(e)) return '🖼️';
+  if (['txt', 'md', 'log', 'json', 'js', 'py', 'rs', 'sh', 'html', 'css'].includes(e)) return '📝';
+  return '📁';
+}
+
+/** Fields that affect card content; if the signature is unchanged innerHTML is left alone (position, z-order and countdown are updated separately) */
+const cardSig = it => [it.kind, it.name, it.size, it.mime, it.text, it.truncated].join('\u0001');
+
+function cardInner(it) {
+  const badge = '<span class="badge"></span>';
+  if (it.kind === 'text') {
+    const t = it.text || '';
+    const preview = t.length > 420 ? t.slice(0, 420) + '…' : (it.truncated ? t + '…' : t);
+    return `${badge}<div class="tname">📝 ${esc(it.name)}</div>
+      <div class="tbody">${esc(preview) || '<span style="color:#6b7185">（空）</span>'}</div>`;
+  }
+  const thumb = isImg(it.mime) && it.size <= THUMB_MAX_BYTES
+    ? `<img class="thumb" src="/api/view/${BOARD}/${it.id}" alt="" loading="lazy" decoding="async" draggable="false">`
+    : `<div class="ficon">${iconFor(it.name)}${isImg(it.mime) ? '<small>大图不预览</small>' : ''}</div>`;
+  return `${badge}${thumb}<div class="cap"><div class="fname" title="${esc(it.name)}">${esc(it.name)}</div>
+    <div class="meta"><span>${fmtSize(it.size)}</span></div></div>`;
+}
+
+function renderItems() {
+  const world = $('#world');
+  for (const it of state.items.values()) {
+    let rec = state.els.get(it.id);
+    if (!rec) {
+      const el = document.createElement('div');
+      el.dataset.id = it.id;
+      el.className = 'card ' + (it.kind === 'text' ? 'text' : 'w170');
+      bindCard(el);
+      world.appendChild(el);
+      rec = {el, sig: ''};
+      state.els.set(it.id, rec);
+    }
+    const sig = cardSig(it);
+    if (rec.sig !== sig) { rec.el.innerHTML = cardInner(it); rec.sig = sig; }
+    rec.el.style.left = it.x + 'px';
+    rec.el.style.top = it.y + 'px';
+    rec.el.style.zIndex = it.z || 0;
+  }
+  for (const [id, rec] of state.els) {
+    if (!state.items.has(id)) { rec.el.remove(); state.els.delete(id); }
+  }
+  $('#hint').style.opacity = state.items.size ? 0 : 1;
+  updateBadges();
+  syncSelection();
+}
+
+/** Refresh only the time-left badges (called on every poll, even if the data didn't change) */
+function updateBadges() {
+  const t = nowSec();
+  for (const [id, rec] of state.els) {
+    const it = state.items.get(id);
+    const b = rec.el.querySelector('.badge');
+    if (!it || !b) continue;
+    const text = fmtLeft(it.expires);
+    if (b.textContent !== text) b.textContent = text;
+    b.classList.toggle('soon', !!it.expires && it.expires - t < 86400);
+  }
+}
+
+/* ==================== Selection and action bar ==================== */
+
+function syncSelection() {
+  for (const [id, rec] of state.els) rec.el.classList.toggle('sel', state.sel.has(id));
+  updateActions();
+}
+function select(id, additive) {
+  if (!additive) state.sel.clear();
+  if (state.sel.has(id)) { if (additive) state.sel.delete(id); } else state.sel.add(id);
+  syncSelection();
+}
+function clearSelection() {
+  if (!state.sel.size) return;
+  state.sel.clear(); syncSelection();
+}
+
+function updateActions() {
+  const bar = $('#actions');
+  const ids = [...state.sel].filter(id => state.items.has(id));
+  if (!ids.length) { bar.classList.remove('show'); return; }
+  const one = ids.length === 1 ? state.items.get(ids[0]) : null;
+  const n = ids.length > 1 ? `(${ids.length})` : '';
+  let html = '';
+  if (one && one.kind === 'text') html += `<button class="btn sm" data-a="edit">✎ 编辑</button>`;
+  html += `<button class="btn sm" data-a="dl">⬇ 下载${n}</button>`;
+  if (one) html += `<button class="btn sm" data-a="ren">✏️ 重命名</button>`;
+  if (one) html += `<button class="btn sm" data-a="exp">⏱ 保留:${fmtLeft(one.expires)}</button>`;
+  html += `<button class="btn sm" data-a="top">⬆ 置顶</button>`;
+  html += `<button class="btn sm danger" data-a="del">🗑 删除${n}</button>`;
+  if (bar._html !== html) { bar.innerHTML = html; bar._html = html; }
+  bar._ids = ids;
+
+  const anchor = state.items.get(ids[0]);
+  const ax = state.pan.x + anchor.x * state.scale, ay = state.pan.y + anchor.y * state.scale;
+  bar.classList.add('show');
+  const bw = bar.offsetWidth || 360, bh = bar.offsetHeight || 40;
+  bar.style.left = Math.max(8, Math.min(window.innerWidth - bw - 8, ax)) + 'px';
+  bar.style.top = Math.max(52, ay - bh - 10) + 'px';
+}
+
+async function downloadMany(ids) {
+  for (let i = 0; i < ids.length; i++) {
+    const a = document.createElement('a');
+    a.href = `/api/download/${BOARD}/${ids[i]}`;
+    a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+    if (i < ids.length - 1) await sleep(MULTI_DL_GAP_MS);
+  }
+  if (ids.length > 1) toast('如果浏览器询问「是否允许下载多个文件」，请选择允许');
+}
+
+async function act(a, ids) {
+  const one = state.items.get(ids[0]);
+  switch (a) {
+    case 'edit':
+      openText(one);
+      return;
+    case 'dl':
+      downloadMany(ids);
+      return;
+    case 'ren': {
+      const n = prompt('重命名', one.name);
+      if (n && n.trim() && n.trim() !== one.name) {
+        await run(() => api('PUT', `${itemUrl(one.id)}/name`, {name: n.trim()}), '已重命名');
+      }
+      return;
+    }
+    case 'top': {
+      const maxz = Math.max(0, ...[...state.items.values()].map(i => i.z || 0));
+      await run(() => Promise.all(ids.map((id, i) => api('PUT', itemUrl(id), {z: maxz + 1 + i}))));
+      return;
+    }
+    case 'exp':
+      askKeep(`「${one.name}」保留多久？（改完立即生效）`, () =>
+        run(() => api('PUT', itemUrl(one.id), {expires: keepExpires()}), '已更新保留时间'));
+      return;
+    case 'del': {
+      if (!confirm(ids.length > 1 ? `删除选中的 ${ids.length} 项？` : `删除「${one.name}」？`)) return;
+      const results = await Promise.allSettled(ids.map(id => api('DELETE', itemUrl(id))));
+      const failed = results.filter(r => r.status === 'rejected').length;
+      state.sel.clear();
+      toast(failed ? `${ids.length - failed} 项已删除，${failed} 项失败` : '已删除');
+      refresh();
+      return;
+    }
+  }
+}
+
+/* ==================== Card dragging ==================== */
+
+function bindCard(el) {
+  let drag = null;
+  const id = el.dataset.id;
+
+  el.addEventListener('pointerdown', e => {
+    if (e.button === 2) return;
+    if (!state.items.has(id)) return;
+    e.stopPropagation();
+    const additive = e.ctrlKey || e.metaKey || e.shiftKey;
+    if (!state.sel.has(id) || additive) select(id, additive);
+    drag = {sx: e.clientX, sy: e.clientY, orig: new Map(), moved: false};
+    for (const sid of state.sel) {
+      const it = state.items.get(sid);
+      if (it) drag.orig.set(sid, {x: it.x, y: it.y});
+    }
+    el.setPointerCapture(e.pointerId);
+    el.style.cursor = 'grabbing';
+    state.busy = true;
+  });
+
+  el.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.sx) / state.scale;
+    const dy = (e.clientY - drag.sy) / state.scale;
+    if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 3) drag.moved = true;
+    for (const [sid, o] of drag.orig) {
+      const it = state.items.get(sid);
+      const c = state.els.get(sid)?.el;
+      if (!it || !c) continue;
+      // The canvas is an infinite plane: coordinates are not clamped
+      it.x = o.x + dx; it.y = o.y + dy;
+      c.style.left = it.x + 'px'; c.style.top = it.y + 'px';
+    }
+    updateActions();
+  });
+
+  const end = () => {
+    if (!drag) return;
+    const {moved, orig} = drag;
+    drag = null;
+    el.style.cursor = 'grab';
+    state.busy = false;
+    if (!moved) return;
+    const jobs = [...orig.keys()].map(sid => {
+      const it = state.items.get(sid);
+      return it ? api('PUT', itemUrl(sid), {x: it.x, y: it.y}) : null;
+    }).filter(Boolean);
+    Promise.all(jobs).catch(err => {
+      toast('位置保存失败：' + err.message);
+      state.etag = null; // force a refetch next time, back to the real server position
+      refresh();
+    });
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  // block native browser drag (otherwise dragging an image on a card counts as "drop files" and uploads it again)
+  el.addEventListener('dragstart', e => e.preventDefault());
+  el.addEventListener('contextmenu', e => { e.preventDefault(); select(id, false); });
+  el.addEventListener('dblclick', e => {
+    e.stopPropagation();
+    const it = state.items.get(id);
+    if (it && it.kind === 'text') openText(it);
+  });
+}
+
+/* ==================== Canvas pan / zoom ==================== */
+
+function bindCanvas() {
+  const cv = $('#canvas');
+  let panning = null;
+  cv.addEventListener('pointerdown', e => {
+    if (e.target.closest('.card') || e.target.closest('#zoomctl')) return;
+    if (e.button === 2) return;
+    clearSelection();
+    panning = {sx: e.clientX, sy: e.clientY, ox: state.pan.x, oy: state.pan.y};
+    cv.setPointerCapture(e.pointerId);
+    cv.style.cursor = 'grabbing';
+    state.busy = true;
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!panning) return;
+    state.pan.x = panning.ox + (e.clientX - panning.sx);
+    state.pan.y = panning.oy + (e.clientY - panning.sy);
+    applyView(); updateActions();
+  });
+  const stop = () => { if (!panning) return; panning = null; cv.style.cursor = 'default'; state.busy = false; };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
+
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect();
+    zoomAround(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+  }, {passive: false});
+
+  const center = k => { const r = cv.getBoundingClientRect(); zoomAround(r.width / 2, r.height / 2, k); };
+  $('#zIn').addEventListener('click', () => center(1.2));
+  $('#zOut').addEventListener('click', () => center(1 / 1.2));
+  $('#zFit').addEventListener('click', fitView);
+}
+
+/* ==================== Upload / drag-drop / paste ==================== */
+
+function startUploads(files, x, y) {
+  if (!files.length || overLimit(files)) return;
+  askKeep(filesLabel(files), () => {
+    const exp = keepExpires();
+    files.forEach((f, i) => uploadFile(f, x + i * 24, y + i * 24, exp));
+  }, null, '取消上传');
+}
+
+function bindDrop() {
+  const cv = $('#canvas');
+  ['dragenter', 'dragover'].forEach(ev => cv.addEventListener(ev, e => {
+    e.preventDefault(); cv.style.outline = '2px dashed rgba(34,211,238,.5)'; cv.style.outlineOffset = '-8px';
+  }));
+  ['dragleave', 'drop'].forEach(ev => cv.addEventListener(ev, e => {
+    e.preventDefault(); cv.style.outline = '';
+  }));
+  cv.addEventListener('drop', e => {
+    // native drags within the page (dragging card images etc.) are not treated as uploads
+    const types = [...(e.dataTransfer?.types || [])];
+    if (types.includes('text/html') && !types.includes('Files')) return;
+    const pos = toBoard(e.clientX, e.clientY);
+    const files = [...(e.dataTransfer.files || [])];
+    if (files.length) { startUploads(files, pos.x, pos.y); return; }
+    const txt = e.dataTransfer.getData('text/plain');
+    if (txt) askKeep('一段文字', () => createText(txt, pos.x, pos.y, keepExpires()));
+  });
+
+  // paste: image / text
+  window.addEventListener('paste', e => {
+    if (anyModalOpen()) return;
+    const items = [...(e.clipboardData?.items || [])];
+    const c = toBoard(window.innerWidth / 2, window.innerHeight / 2);
+    const imgs = items.filter(it => it.type.startsWith('image/')).map(it => it.getAsFile()).filter(Boolean);
+    if (imgs.length) { e.preventDefault(); startUploads(imgs, c.x, c.y); return; }
+    const t = e.clipboardData?.getData('text/plain');
+    if (t && t.length > 8) {
+      e.preventDefault();
+      askKeep('一段文字', () => createText(t, c.x, c.y, keepExpires()));
+    }
+  });
+}
+
+/** Upload a single file (with progress bar) */
+function uploadFile(file, x, y, expires) {
+  const box = document.createElement('div');
+  box.className = 'up';
+  box.innerHTML = `<div>⬆ ${esc(file.name)}</div><div class="bar"><i></i></div>`;
+  $('#uploads').appendChild(box);
+  const bar = box.querySelector('i');
+
+  return new Promise(resolve => {
+    const fd = new FormData();
+    fd.append('x', x); fd.append('y', y); fd.append('expires', expires);
+    fd.append('file', file); // file last: the server sees small fields like coords first
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/boards/${BOARD}/upload`);
+    xhr.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
+    xhr.onload = () => {
+      box.remove();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        toast('已上传 ' + file.name);
+      } else {
+        let msg = `HTTP ${xhr.status}`;
+        try { msg = JSON.parse(xhr.responseText).error || msg; } catch (_) {}
+        toast(`上传失败（${file.name}）：${msg}`);
+      }
+      refresh(); resolve();
+    };
+    xhr.onerror = () => { box.remove(); toast('上传失败（网络）：' + file.name); resolve(); };
+    xhr.send(fd);
+  });
+}
+
+/* ==================== Text items ==================== */
+
+function textTooLong(content) {
+  if (utf8Len(content) <= MAX_TEXT_KB * 1024) return false;
+  toast(`文本超过 ${MAX_TEXT_KB} KB 上限，建议保存为文件后上传`);
+  return true;
+}
+
+function createText(content, x, y, expires, name) {
+  if (textTooLong(content)) return Promise.resolve(undefined);
+  const body = {board: BOARD, content, x, y, expires};
+  if (name) body.name = name;
+  return run(() => api('POST', '/api/text', body), '已保存');
+}
+
+const editor = {item: null, origName: '', origBody: ''};
+
+/** Open the text modal: item null means new; fetch the full text first if the preview was truncated */
+async function openText(it) {
+  let body = '';
+  if (it) {
+    body = it.text || '';
+    if (it.truncated) {
+      try { body = (await api('GET', `${itemUrl(it.id)}/text`)).text; }
+      catch (e) { toast('读取全文失败：' + e.message); return; }
+    }
+  }
+  editor.item = it || null;
+  editor.origName = it ? it.name : '';
+  editor.origBody = body;
+  $('#tTitle').textContent = it ? '编辑文本文档' : '新建文本文档';
+  $('#tName').value = editor.origName;
+  $('#tBody').value = body;
+  $('#mText').classList.add('show');
+  setTimeout(() => $('#tBody').focus(), 60);
+}
+
+const textDirty = () => $('#tName').value !== editor.origName || $('#tBody').value !== editor.origBody;
+
+function closeText(force) {
+  if (!force && textDirty() && !confirm('放弃未保存的内容？')) return;
+  $('#mText').classList.remove('show');
+  editor.item = null;
+}
+
+async function saveText() {
+  const name = $('#tName').value.trim();
+  const content = $('#tBody').value;
+  if (textTooLong(content)) return;
+
+  if (!editor.item) {
+    // new item: hide the text modal before asking for retention; cancelling returns to the editor with content kept
+    $('#mText').classList.remove('show');
+    askKeep(`「${name || '文本.txt'}」保留多久？`, async () => {
+      const c = toBoard(window.innerWidth / 2, window.innerHeight / 2);
+      const r = await createText(content, c.x, c.y, keepExpires(), name || null);
+      if (r) { editor.item = null; $('#tBody').value = ''; $('#tName').value = ''; }
+      else $('#mText').classList.add('show'); // on failure: back to the editor
+    }, () => $('#mText').classList.add('show'));
+    return;
+  }
+
+  const it = editor.item;
+  try {
+    if (content !== editor.origBody) await api('PUT', `${itemUrl(it.id)}/text`, {content});
+    if (name && name !== it.name) await api('PUT', `${itemUrl(it.id)}/name`, {name});
+    closeText(true);
+    toast('已保存');
+  } catch (e) {
+    toast('保存失败：' + e.message); // keep the modal open so nothing is lost
+  } finally {
+    refresh();
+  }
+}
+
+/* ==================== Sync ==================== */
+
+let refreshing = false, refreshAgain = false;
+
+/** Fetch the item list; when unchanged the server returns 304 and only the countdowns are updated */
+async function refresh() {
+  if (state.busy) return;
+  if (refreshing) { refreshAgain = true; return; }
+  refreshing = true;
+  try {
+    const headers = state.etag ? {'If-None-Match': state.etag} : {};
+    const r = await fetch(`/api/boards/${BOARD}/items`, {headers, cache: 'no-store'});
+    if (r.status === 304) { updateBadges(); return; }
+    if (!r.ok) return;
+    const list = await r.json();
+    if (state.busy || !Array.isArray(list)) return; // a drag started during the request: discard, fetch next time
+    state.etag = r.headers.get('ETag');
+    state.items = new Map(list.map(i => [i.id, i]));
+    for (const id of [...state.sel]) if (!state.items.has(id)) state.sel.delete(id);
+    renderItems();
+  } catch (_) {
+    /* network blip: try again on the next poll */
+  } finally {
+    refreshing = false;
+    if (refreshAgain) { refreshAgain = false; refresh(); }
+  }
+}
+
+function startPolling() {
+  setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}
+
+/* ==================== Modals and shortcuts ==================== */
+
+function bindModals() {
+  document.querySelectorAll('#kSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#kSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    keep.d = +b.dataset.d; keep.secs = null; $('#kNum').value = '';
+  }));
+  const custom = () => {
+    const n = +$('#kNum').value;
+    if (!Number.isFinite(n) || n <= 0) { keep.secs = null; return; }
+    keep.secs = Math.round($('#kUnit').value === 'h' ? n * 3600 : n * 86400);
+    document.querySelectorAll('#kSeg button').forEach(x => x.classList.remove('on'));
+  };
+  $('#kNum').addEventListener('input', custom);
+  $('#kUnit').addEventListener('change', custom);
+  $('#kOk').addEventListener('click', () => closeKeep(true));
+  $('#kCancel').addEventListener('click', () => closeKeep(false));
+  $('#mKeep').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); closeKeep(true); } });
+  $('#mKeep').addEventListener('click', e => { if (e.target.id === 'mKeep') closeKeep(false); });
+
+  $('#tCancel').addEventListener('click', () => closeText(false));
+  $('#tSave').addEventListener('click', saveText);
+  $('#mText').addEventListener('click', e => { if (e.target.id === 'mText') closeText(false); });
+
+  $('#actions').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-a]');
+    if (btn) act(btn.dataset.a, $('#actions')._ids || []);
+  });
+}
+
+function bindKeys() {
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if ($('#mKeep').classList.contains('show')) closeKeep(false);
+      else if ($('#mText').classList.contains('show')) closeText(false);
+      else clearSelection();
+      return;
+    }
+    if (anyModalOpen()) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state.sel.size) {
+      e.preventDefault();
+      act('del', [...state.sel]);
+    }
+  });
+}
+
+/* ==================== Startup ==================== */
+
+async function boot() {
+  try {
+    const cfg = await api('GET', '/api/config');
+    if (cfg?.maxUploadMb > 0) MAX_MB = cfg.maxUploadMb;
+    if (cfg?.maxTextKb > 0) MAX_TEXT_KB = cfg.maxTextKb;
+  } catch (_) { /* keep defaults */ }
+  applyLimitTag();
+  bindCanvas(); bindDrop(); bindModals(); bindKeys();
+
+  await refresh();
+  fitView(); // center on open
+
+  $('#btnText').addEventListener('click', () => openText(null));
+  $('#btnUpload').addEventListener('click', () => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.multiple = true;
+    i.addEventListener('change', () => {
+      const c = toBoard(window.innerWidth / 2, window.innerHeight / 2);
+      startUploads([...i.files], c.x, c.y);
+    });
+    i.click();
+  });
+  $('#btnShare').addEventListener('click', () => copy(location.origin + '/'));
+  $('#btnReload').addEventListener('click', async () => { state.etag = null; await refresh(); toast('已刷新'); });
+
+  startPolling();
+}
+boot();
+</script>
+</body>
+</html>
